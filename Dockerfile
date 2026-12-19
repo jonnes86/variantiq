@@ -3,6 +3,7 @@ FROM node:20-alpine AS deps
 WORKDIR /app
 ENV CI=1
 COPY package.json package-lock.json ./
+COPY extensions/variantiq-cart-transform/package.json ./extensions/variantiq-cart-transform/package.json
 RUN npm ci --ignore-scripts
 
 # ---------- build ----------

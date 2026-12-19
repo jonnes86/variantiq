@@ -21,10 +21,15 @@ api_version = "2025-10"
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "read_products,write_products"
+scopes = "read_products,write_products,write_cart_transforms"
 
 [auth]
 redirect_urls = [
   "https://variantiq-dev.saasyllama.com/auth",
   "https://variantiq-dev.saasyllama.com/auth/callback"
 ]
+
+[app_proxy]
+url = "https://variantiq-dev.saasyllama.com/proxy"
+subpath = "variantiq"
+prefix = "apps"

@@ -1,0 +1,29 @@
+{% comment %}
+  VariantIQ 1-Click App Embed — automatically renders Option Sets above
+  the product form's Add to Cart button on every product page.
+{% endcomment %}
+
+{% if template.name == 'product' and product %}
+  {{ 'variantiq-options.css' | asset_url | stylesheet_tag }}
+
+  <script type="application/json" id="variantiq-storefront-config">
+    {
+      "productId": {{ product.id | json }},
+      "collectionIds": [{% for c in product.collections %}{{ c.id | json }}{% unless forloop.last %},{% endunless %}{% endfor %}],
+      "tags": {{ product.tags | json }},
+      "shop": {{ shop.permanent_domain | json }},
+      "currency": {{ cart.currency.iso_code | json }},
+      "proxyUrl": "/apps/variantiq/options"
+    }
+  </script>
+
+  <script src="{{ 'variantiq-options.js' | asset_url }}" defer></script>
+{% endif %}
+
+{% schema %}
+{
+  "name": "VariantIQ Product Options",
+  "target": "body",
+  "settings": []
+}
+{% endschema %}

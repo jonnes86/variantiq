@@ -1,6 +1,6 @@
-import { json, redirect } from "@remix-run/node";
-import type { LoaderFunctionArgs, ActionFunctionArgs } from "@remix-run/node";
-import { useLoaderData, Form, useNavigation, Link } from "@remix-run/react";
+import { json } from "@remix-run/node";
+import type { LoaderFunctionArgs } from "@remix-run/node";
+import { useLoaderData } from "@remix-run/react";
 import {
   Page,
   Card,
@@ -15,113 +15,33 @@ import {
   Banner,
 } from "@shopify/polaris";
 import { authenticate } from "../shopify.server";
-import { detectPlan, isPro } from "../billing.server";
+import { detectPlan } from "../billing.server";
 
-const APP_URL =
-  process.env.SHOPIFY_APP_URL || "https://variantiq.saasyllama.com";
+// App handle from the Shopify Partner Dashboard
+const APP_HANDLE = "variantiq-3";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { admin, session } = await authenticate.admin(request);
   const planInfo = await detectPlan(session.shop, admin);
 
-  // Already Pro or Developer — no reason to be on this page.
-  if (isPro(planInfo.tier)) {
-    return redirect("/app");
-  }
-
   const url = new URL(request.url);
   const error = url.searchParams.get("error");
-  return json({ error });
-}
 
-export async function action({ request }: ActionFunctionArgs) {
-  const { admin } = await authenticate.admin(request);
-  const form = await request.formData();
-  const planType = String(form.get("planType") || "monthly");
-  const isAnnual = planType === "annual";
-  const returnUrl = `${APP_URL}/app/billing/callback`;
+  const shopHandle = session.shop.replace(".myshopify.com", "");
+  const pricingUrl = `https://admin.shopify.com/store/${shopHandle}/charges/${APP_HANDLE}/pricing_plans`;
 
-  try {
-    const response = await admin.graphql(
-      `#graphql
-      mutation CreateSubscription(
-        $name: String!
-        $lineItems: [AppSubscriptionLineItemInput!]!
-        $returnUrl: URL!
-        $trialDays: Int
-      ) {
-        appSubscriptionCreate(
-          name: $name
-          lineItems: $lineItems
-          returnUrl: $returnUrl
-          trialDays: $trialDays
-          test: false
-        ) {
-          appSubscription { id status }
-          confirmationUrl
-          userErrors { field message }
-        }
-      }`,
-      {
-        variables: {
-          name: isAnnual
-            ? "VariantIQ Pro (Annual)"
-            : "VariantIQ Pro (Monthly)",
-          returnUrl,
-          trialDays: 14,
-          lineItems: [
-            {
-              plan: {
-                appRecurringPricingDetails: {
-                  price: {
-                    amount: isAnnual ? "99.99" : "9.99",
-                    currencyCode: "USD",
-                  },
-                  interval: isAnnual ? "ANNUAL" : "EVERY_30_DAYS",
-                },
-              },
-            },
-          ],
-        },
-      }
-    );
-
-    const data = await response.json();
-    const result = data?.data?.appSubscriptionCreate;
-
-    if (result?.userErrors?.length > 0) {
-      const errorMsg = result.userErrors
-        .map((e: any) => e.message)
-        .join(", ");
-      return redirect(
-        `/app/billing?error=${encodeURIComponent(errorMsg)}`
-      );
-    }
-
-    if (result?.confirmationUrl) {
-      return redirect(result.confirmationUrl);
-    }
-
-    return redirect(
-      "/app/billing?error=Could+not+create+subscription.+Please+try+again."
-    );
-  } catch (err) {
-    console.error("[VariantIQ] Billing action error:", err);
-    return redirect(
-      "/app/billing?error=An+unexpected+error+occurred.+Please+try+again."
-    );
-  }
+  return json({ planInfo, error, pricingUrl });
 }
 
 export default function BillingPage() {
-  const { error } = useLoaderData<typeof loader>();
-  const navigation = useNavigation();
-  const isSubmitting = navigation.state !== "idle";
+  const { planInfo, error, pricingUrl } = useLoaderData<typeof loader>();
+  const current = planInfo.tier;
 
   return (
     <Page
-      title="Upgrade to Pro"
-      backAction={{ content: "Home", url: "/app" }}
+      title="Plans & Pricing"
+      backAction={{ content: "Option Sets", url: "/app" }}
+      titleMetadata={<Badge tone={planInfo.tone}>{`Current: ${planInfo.label}`}</Badge>}
     >
       <BlockStack gap="500">
         {error && (
@@ -133,24 +53,130 @@ export default function BillingPage() {
         <Card>
           <BlockStack gap="200">
             <Text as="h2" variant="headingMd">
-              Unlock the full power of VariantIQ
+              Simple, fair pricing — start with a 30-day free trial
             </Text>
             <Text as="p" tone="subdued">
-              Upgrade to Pro to get unlimited templates, conditional logic
-              rules, global datasets, analytics, and webhook integrations —
-              all with a 14-day free trial.
+              Every paid plan starts with a full 30-day free trial through Shopify Billing.
+              Cancel or switch anytime with zero hidden fees.
             </Text>
           </BlockStack>
         </Card>
 
-        <InlineGrid columns={{ xs: 1, md: 2 }} gap="400">
-          {/* Monthly Plan */}
+        <InlineGrid columns={{ xs: 1, md: 3 }} gap="400">
+          {/* Free Starter */}
           <Card>
             <BlockStack gap="400">
               <BlockStack gap="100">
-                <Text as="h2" variant="headingLg">
-                  Monthly
+                <InlineStack align="space-between" blockAlign="center">
+                  <Text as="h2" variant="headingLg">
+                    Free
+                  </Text>
+                  {current === "Free" && <Badge tone="attention">Current Plan</Badge>}
+                </InlineStack>
+                <InlineStack blockAlign="end" gap="100">
+                  <Text as="p" variant="headingXl" fontWeight="bold">
+                    $0
+                  </Text>
+                  <Text as="p" tone="subdued">
+                    / month
+                  </Text>
+                </InlineStack>
+                <Text as="p" tone="subdued" variant="bodySm">
+                  Free forever for getting started.
                 </Text>
+              </BlockStack>
+
+              <Divider />
+
+              <List>
+                <List.Item>1 Option Set</List.Item>
+                <List.Item>Up to 3 options per set</List.Item>
+                <List.Item>Apply to up to 5 individual products</List.Item>
+                <List.Item>Buttons, Color Swatches, Dropdown, Text, Checkbox</List.Item>
+                <List.Item>Automatic theme style matching</List.Item>
+              </List>
+
+              <Button disabled fullWidth>
+                {current === "Free" ? "Your Current Plan" : "Included"}
+              </Button>
+            </BlockStack>
+          </Card>
+
+          {/* Pro — $4.99/mo */}
+          <Card>
+            <BlockStack gap="400">
+              <BlockStack gap="100">
+                <InlineStack align="space-between" blockAlign="center">
+                  <Text as="h2" variant="headingLg">
+                    Pro
+                  </Text>
+                  {current === "Pro" ? (
+                    <Badge tone="success">Current Plan</Badge>
+                  ) : (
+                    <Badge tone="info">Best Value</Badge>
+                  )}
+                </InlineStack>
+                <InlineStack blockAlign="end" gap="100">
+                  <Text as="p" variant="headingXl" fontWeight="bold">
+                    $4.99
+                  </Text>
+                  <Text as="p" tone="subdued">
+                    / month
+                  </Text>
+                </InlineStack>
+                <Text as="p" tone="subdued" variant="bodySm">
+                  Includes 30-day free trial. Cancel anytime.
+                </Text>
+              </BlockStack>
+
+              <Divider />
+
+              <List>
+                <List.Item>
+                  <strong>Unlimited</strong> Option Sets &amp; Options
+                </List.Item>
+                <List.Item>
+                  <strong>Bulk targeting:</strong> All Products, Collections &amp; Tags
+                </List.Item>
+                <List.Item>
+                  <strong>Image Swatches</strong> (textures, fabrics, patterns)
+                </List.Item>
+                <List.Item>
+                  <strong>Conditional Logic</strong> (&ldquo;Only show when...&rdquo;)
+                </List.Item>
+                <List.Item>Custom style overrides</List.Item>
+              </List>
+
+              <Button
+                variant={current === "Free" ? "primary" : "secondary"}
+                fullWidth
+                url={pricingUrl}
+                target="_top"
+                disabled={current === "Pro" || current === "Developer"}
+              >
+                {current === "Pro"
+                  ? "Your Current Plan"
+                  : current === "Developer"
+                    ? "Unlocked (Developer)"
+                    : "Start 30-Day Free Trial"}
+              </Button>
+            </BlockStack>
+          </Card>
+
+          {/* Growth — $9.99/mo */}
+          <Card>
+            <BlockStack gap="400">
+              <BlockStack gap="100">
+                <InlineStack align="space-between" blockAlign="center">
+                  <Text as="h2" variant="headingLg">
+                    Growth
+                  </Text>
+                  {current === "Growth" || current === "Developer" ? (
+                    <Badge tone="success">Current Plan</Badge>
+                  ) : (
+                    <Badge tone="success">Revenue Booster</Badge>
+                  )}
+                </InlineStack>
                 <InlineStack blockAlign="end" gap="100">
                   <Text as="p" variant="headingXl" fontWeight="bold">
                     $9.99
@@ -160,95 +186,43 @@ export default function BillingPage() {
                   </Text>
                 </InlineStack>
                 <Text as="p" tone="subdued" variant="bodySm">
-                  Includes 14-day free trial. Cancel anytime.
+                  Includes 30-day free trial. 1 paid add-on order pays for the app.
                 </Text>
               </BlockStack>
 
               <Divider />
 
               <List>
-                <List.Item>Unlimited templates</List.Item>
-                <List.Item>Unlimited fields per template</List.Item>
-                <List.Item>Conditional logic rules</List.Item>
-                <List.Item>Global datasets</List.Item>
-                <List.Item>Analytics dashboard</List.Item>
-                <List.Item>Webhook integrations (Zapier, Make, etc.)</List.Item>
-              </List>
-
-              <Form method="post">
-                <input type="hidden" name="planType" value="monthly" />
-                <Button
-                  submit
-                  variant="primary"
-                  fullWidth
-                  loading={isSubmitting}
-                >
-                  Start Free Trial — Monthly
-                </Button>
-              </Form>
-            </BlockStack>
-          </Card>
-
-          {/* Annual Plan */}
-          <Card>
-            <BlockStack gap="400">
-              <BlockStack gap="100">
-                <InlineStack align="space-between" blockAlign="center">
-                  <Text as="h2" variant="headingLg">
-                    Annual
-                  </Text>
-                  <Badge tone="success">Save 16%</Badge>
-                </InlineStack>
-                <InlineStack blockAlign="end" gap="100">
-                  <Text as="p" variant="headingXl" fontWeight="bold">
-                    $99.99
-                  </Text>
-                  <Text as="p" tone="subdued">
-                    / year
-                  </Text>
-                </InlineStack>
-                <Text as="p" tone="subdued" variant="bodySm">
-                  Includes 14-day free trial. ~$8.33/mo billed annually.
-                </Text>
-              </BlockStack>
-
-              <Divider />
-
-              <List>
-                <List.Item>Everything in Monthly</List.Item>
-                <List.Item>2 months free versus monthly billing</List.Item>
+                <List.Item>Everything in Pro</List.Item>
+                <List.Item>
+                  <strong>Unlimited Price Add-Ons (+$ upcharges)</strong>
+                </List.Item>
+                <List.Item>
+                  <strong>Native Checkout Bundling</strong> via Shopify Cart Transform
+                </List.Item>
+                <List.Item>
+                  Works with Shop Pay, Apple Pay &amp; Discount Codes on all plans
+                </List.Item>
                 <List.Item>Priority support</List.Item>
               </List>
 
-              <Form method="post">
-                <input type="hidden" name="planType" value="annual" />
-                <Button
-                  submit
-                  variant="primary"
-                  tone="success"
-                  fullWidth
-                  loading={isSubmitting}
-                >
-                  Start Free Trial — Annual
-                </Button>
-              </Form>
+              <Button
+                variant="primary"
+                tone="success"
+                fullWidth
+                url={pricingUrl}
+                target="_top"
+                disabled={current === "Growth" || current === "Developer"}
+              >
+                {current === "Growth"
+                  ? "Your Current Plan"
+                  : current === "Developer"
+                    ? "Unlocked (Developer)"
+                    : "Start 30-Day Free Trial"}
+              </Button>
             </BlockStack>
           </Card>
         </InlineGrid>
-
-        {/* Current plan reminder */}
-        <Card>
-          <BlockStack gap="200">
-            <Text as="h3" variant="headingMd">
-              Your current plan: Free
-            </Text>
-            <Text as="p" tone="subdued">
-              You can continue using VariantIQ for free with 1 template and
-              up to 3 fields. Conditional rules, datasets, analytics, and
-              webhooks require a Pro subscription.
-            </Text>
-          </BlockStack>
-        </Card>
       </BlockStack>
     </Page>
   );
