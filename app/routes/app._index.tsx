@@ -13,7 +13,6 @@ import {
   Badge,
   Banner,
   Modal,
-  EmptyState,
   Box,
   Divider,
 } from "@shopify/polaris";
@@ -47,7 +46,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const upgraded = url.searchParams.get("upgraded") === "1";
 
   const shopHandle = session.shop.replace(".myshopify.com", "");
-  const themeEmbedUrl = `https://admin.shopify.com/store/${shopHandle}/themes/current/editor?context=apps`;
+  const apiKey = process.env.SHOPIFY_API_KEY || "";
+  const themeEmbedUrl = apiKey
+    ? `https://admin.shopify.com/store/${shopHandle}/themes/current/editor?context=apps&activateAppId=${apiKey}/variantiq-embed`
+    : `https://admin.shopify.com/store/${shopHandle}/themes/current/editor?context=apps`;
 
   const summaries = optionSets.map((set) => {
     const targetIds = Array.isArray(set.targetIdsJson) ? set.targetIdsJson : [];
@@ -345,8 +347,7 @@ export default function OptionSetsHome() {
       secondaryActions={[
         {
           content: "Enable in Theme",
-          url: themeEmbedUrl,
-          external: true,
+          onAction: () => window.open(themeEmbedUrl, "_blank", "noopener,noreferrer"),
         },
         {
           content: "Plans & Pricing",
@@ -371,14 +372,12 @@ export default function OptionSetsHome() {
             onDismiss={dismissEmbedBanner}
             action={{
               content: "Open Theme App Embeds",
-              url: themeEmbedUrl,
-              external: true,
+              onAction: () => window.open(themeEmbedUrl, "_blank", "noopener,noreferrer"),
             }}
           >
             <Text as="p">
-              Toggle on <strong>VariantIQ Product Options</strong> in your Theme Editor
-              App Embeds and hit Save. Options will automatically appear above your
-              Add to Cart button and match your theme&apos;s styling.
+              Click <strong>Open Theme App Embeds</strong> — it opens your Theme Editor in a new tab with{" "}
+              <strong>VariantIQ Product Options</strong> ready to activate, then just hit <strong>Save</strong>.
             </Text>
           </Banner>
         )}
@@ -409,19 +408,51 @@ export default function OptionSetsHome() {
         {/* Option Sets List or Empty State */}
         {optionSets.length === 0 ? (
           <Card>
-            <EmptyState
-              heading="Create your first Option Set in 30 seconds"
-              action={{
-                content: "New Option Set",
-                onAction: () => setPresetModalOpen(true),
-              }}
-              image="https://cdn.shopify.com/s/files/1/0262/4071/2726/files/emptystate-files.png"
-            >
-              <Text as="p" tone="subdued">
-                Add color swatches, size buttons, custom engraving text, or paid gift-wrap
-                add-ons to your products — automatically styled to match your store.
-              </Text>
-            </EmptyState>
+            <Box padding="800">
+              <BlockStack gap="400" inlineAlign="center">
+                <div
+                  style={{
+                    width: "64px",
+                    height: "64px",
+                    borderRadius: "16px",
+                    background: "#f1f5f9",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <svg
+                    width="32"
+                    height="32"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#0f172a"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="7" cy="7" r="3" fill="#18181b" />
+                    <circle cx="17" cy="7" r="3" fill="#3b82f6" stroke="#3b82f6" />
+                    <rect x="4" y="14" width="7" height="5" rx="1.5" />
+                    <rect x="13" y="14" width="7" height="5" rx="1.5" />
+                  </svg>
+                </div>
+                <BlockStack gap="200" inlineAlign="center">
+                  <Text as="h2" variant="headingMd" alignment="center">
+                    Create your first Option Set in 30 seconds
+                  </Text>
+                  <div style={{ maxWidth: "460px" }}>
+                    <Text as="p" tone="subdued" alignment="center">
+                      Add color swatches, size buttons, custom engraving text, or paid gift-wrap
+                      add-ons to your products — automatically styled to match your store.
+                    </Text>
+                  </div>
+                </BlockStack>
+                <Button variant="primary" onClick={() => setPresetModalOpen(true)}>
+                  New Option Set
+                </Button>
+              </BlockStack>
+            </Box>
           </Card>
         ) : (
           <BlockStack gap="300">
