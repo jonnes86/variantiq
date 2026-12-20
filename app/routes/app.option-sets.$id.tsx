@@ -953,7 +953,12 @@ export default function OptionSetEditor() {
           items.map((item: any) => ({
             id: item.id,
             title: item.title || item.id,
-            image: item.images?.[0]?.originalSrc || item.image?.originalSrc || null,
+            image:
+              item.images?.[0]?.originalSrc ||
+              item.images?.[0]?.src ||
+              item.image?.originalSrc ||
+              item.image?.src ||
+              null,
           }))
         );
         setIsDirty(true);

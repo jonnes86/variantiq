@@ -4,6 +4,7 @@
  * - Fetches matching Option Set via Shopify App Proxy (/apps/variantiq/options)
  * - Auto-matches native Shopify theme variant button styling by default
  * - Evaluates inline conditional display rules in real time
+ * - Strictly enforces required visible options before Add to Cart / Buy Now
  * - Submits standard line item properties for free options, and uses
  *   multi-item /cart/add.js + Cart Transform linesMerge for paid add-ons
  */
@@ -25,10 +26,9 @@
   function findProductForm() {
     var forms = Array.from(document.querySelectorAll('form[action*="/cart/add"]'));
     if (forms.length === 0) return null;
-    // Prefer the main product form (not quick-add or sticky bar if multiple)
     return (
       forms.find(function (f) {
-        return f.querySelector('button[type="submit"], input[type="submit"]');
+        return f.querySelector('button[type="submit"], button[name="add"], input[type="submit"]');
       }) || forms[0]
     );
   }
@@ -45,6 +45,7 @@
     var submitBtn =
       form.querySelector(".product-form__buttons") ||
       form.querySelector('button[type="submit"]') ||
+      form.querySelector('button[name="add"]') ||
       form.querySelector('input[type="submit"]');
 
     if (submitBtn && submitBtn.parentNode) {
@@ -182,25 +183,18 @@
       detectThemeStyles(root);
     }
 
+    // Do NOT auto-preselect required options — shoppers must actively choose them
     var selections = {};
     var optionNodes = {};
     var errorNodes = {};
 
-    // Pre-select first choice for required button/swatch options so UX feels crisp
-    optionSet.options.forEach(function (opt) {
-      if (
-        opt.required &&
-        (opt.type === "buttons" || opt.type === "swatches") &&
-        opt.choices &&
-        opt.choices.length > 0
-      ) {
-        selections[opt.id] = opt.choices[0].label;
-      }
-    });
-
     var summaryEl = document.createElement("div");
     summaryEl.className = "viq-addon-summary";
     summaryEl.style.display = "none";
+
+    var requiredHintEl = document.createElement("div");
+    requiredHintEl.className = "viq-required-hint";
+    requiredHintEl.style.display = "none";
 
     // Hidden container inside the native product form for syncing free properties
     var hiddenPropsContainer = null;
@@ -209,6 +203,79 @@
       hiddenPropsContainer.className = "viq-hidden-props";
       hiddenPropsContainer.style.display = "none";
       form.appendChild(hiddenPropsContainer);
+    }
+
+    function getMissingRequiredOptions() {
+      var missing = [];
+      optionSet.options.forEach(function (opt) {
+        if (!isOptionVisible(opt, selections) || !opt.required) return;
+        var raw = selections[opt.id];
+        var hasVal = Array.isArray(raw)
+          ? raw.length > 0
+          : typeof raw === "string" && raw.trim().length > 0;
+        if (!hasVal) missing.push(opt);
+      });
+      return missing;
+    }
+
+    function clearError(optionId) {
+      if (errorNodes[optionId]) errorNodes[optionId].textContent = "";
+      if (optionNodes[optionId]) optionNodes[optionId].classList.remove("has-error");
+    }
+
+    function showMissingErrors(missing) {
+      var firstNode = null;
+      missing.forEach(function (opt) {
+        var verb = opt.type === "text" ? "enter" : "select";
+        if (errorNodes[opt.id]) {
+          errorNodes[opt.id].textContent = "Please " + verb + " " + opt.label + " before adding to cart.";
+        }
+        if (optionNodes[opt.id]) {
+          optionNodes[opt.id].classList.add("has-error");
+          if (!firstNode) firstNode = optionNodes[opt.id];
+        }
+      });
+      if (firstNode && typeof firstNode.scrollIntoView === "function") {
+        firstNode.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    function syncCartButtonLock(missing) {
+      if (!form) return;
+      var hasMissing = missing.length > 0;
+
+      // Visually gate Add to Cart buttons (keep clickable so clicking reveals clear inline errors)
+      var submitBtns = form.querySelectorAll(
+        'button[type="submit"], button[name="add"], input[type="submit"], .product-form__submit'
+      );
+      submitBtns.forEach(function (btn) {
+        btn.classList.toggle("viq-atc-locked", hasMissing);
+        if (hasMissing) {
+          btn.setAttribute("aria-disabled", "true");
+        } else {
+          btn.removeAttribute("aria-disabled");
+        }
+      });
+
+      // Block Dynamic / Express Checkout buttons (Shop Pay, Buy It Now, Apple Pay)
+      // until all required options are satisfied so shoppers can't bypass them
+      var scope = form.closest("product-form") || form.parentElement || form;
+      var paymentEls = scope.querySelectorAll(
+        ".shopify-payment-button, shopify-accelerated-checkout, .shopify-payment-button__button"
+      );
+      paymentEls.forEach(function (el) {
+        el.classList.toggle("viq-payment-locked", hasMissing);
+      });
+
+      if (hasMissing) {
+        var names = missing.map(function (o) {
+          return o.label;
+        });
+        requiredHintEl.textContent = "Required before adding to cart: " + names.join(", ");
+        requiredHintEl.style.display = "block";
+      } else {
+        requiredHintEl.style.display = "none";
+      }
     }
 
     function collectActiveState() {
@@ -256,17 +323,19 @@
     }
 
     function syncVisibilityAndForm() {
-      // Update option visibility
       optionSet.options.forEach(function (opt) {
         var node = optionNodes[opt.id];
         if (!node) return;
         var visible = isOptionVisible(opt, selections);
         node.hidden = !visible;
+        if (!visible) clearError(opt.id);
       });
 
       var state = collectActiveState();
+      var missing = getMissingRequiredOptions();
 
-      // Update add-on total summary badge
+      syncCartButtonLock(missing);
+
       if (state.addonTotal > 0) {
         summaryEl.textContent = "Selected add-ons: +" + formatMoney(state.addonTotal);
         summaryEl.style.display = "block";
@@ -274,7 +343,6 @@
         summaryEl.style.display = "none";
       }
 
-      // Sync standard hidden inputs for native Shopify form submission (works for free options)
       if (hiddenPropsContainer) {
         hiddenPropsContainer.innerHTML = "";
         Object.keys(state.visibleProps).forEach(function (key) {
@@ -309,7 +377,6 @@
       if (opt.type === "swatches") {
         swatchCaption = document.createElement("span");
         swatchCaption.className = "viq-selected-caption";
-        if (selections[opt.id]) swatchCaption.textContent = "— " + selections[opt.id];
         labelEl.appendChild(swatchCaption);
       }
 
@@ -324,7 +391,7 @@
         (opt.choices || []).forEach(function (ch) {
           var btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "viq-btn" + (selections[opt.id] === ch.label ? " is-selected" : "");
+          btn.className = "viq-btn";
           btn.textContent =
             ch.label + (Number(ch.price || 0) > 0 ? " (+" + formatMoney(ch.price) + ")" : "");
 
@@ -333,7 +400,7 @@
             btns.forEach(function (b) {
               b.el.classList.toggle("is-selected", selections[opt.id] === b.label);
             });
-            errorNodes[opt.id].textContent = "";
+            clearError(opt.id);
             syncVisibilityAndForm();
           });
 
@@ -354,8 +421,7 @@
           var btn = document.createElement("button");
           btn.type = "button";
           btn.title = ch.label;
-          btn.className =
-            "viq-swatch-btn" + (selections[opt.id] === ch.label ? " is-selected" : "");
+          btn.className = "viq-swatch-btn";
 
           var dot = document.createElement("span");
           dot.className =
@@ -382,7 +448,7 @@
             if (swatchCaption) {
               swatchCaption.textContent = selections[opt.id] ? "— " + selections[opt.id] : "";
             }
-            errorNodes[opt.id].textContent = "";
+            clearError(opt.id);
             syncVisibilityAndForm();
           });
 
@@ -412,7 +478,7 @@
 
         sel.addEventListener("change", function () {
           selections[opt.id] = sel.value;
-          errorNodes[opt.id].textContent = "";
+          clearError(opt.id);
           syncVisibilityAndForm();
         });
 
@@ -442,7 +508,7 @@
         inp.addEventListener("input", function () {
           selections[opt.id] = inp.value;
           if (opt.maxLength) counter.textContent = inp.value.length + "/" + opt.maxLength;
-          errorNodes[opt.id].textContent = "";
+          clearError(opt.id);
           syncVisibilityAndForm();
         });
 
@@ -498,7 +564,7 @@
             }
             selections[opt.id] = current;
             rowEl.classList.toggle("is-selected", cb.checked);
-            errorNodes[opt.id].textContent = "";
+            clearError(opt.id);
             syncVisibilityAndForm();
           });
 
@@ -519,47 +585,64 @@
     });
 
     root.appendChild(summaryEl);
+    root.appendChild(requiredHintEl);
     mount.appendChild(root);
     syncVisibilityAndForm();
 
-    // Form Validation & Paid Add-On Cart Transform Submission
+    // Enforce required options & Paid Add-On Cart Transform Submission
     if (form) {
+      // Layer 1: Capture-phase click guard on Add to Cart & Express Checkout buttons
+      // Runs BEFORE any theme click handler (Dawn, Horizon, Prestige, Impulse, etc.)
+      document.addEventListener(
+        "click",
+        function (event) {
+          var target = event.target;
+          if (!target || typeof target.closest !== "function") return;
+          var btn = target.closest(
+            'button[type="submit"], button[name="add"], input[type="submit"], .product-form__submit, .shopify-payment-button, shopify-accelerated-checkout'
+          );
+          if (!btn) return;
+          var scope = form.closest("product-form") || form.parentElement || form;
+          if (!form.contains(btn) && !scope.contains(btn)) return;
+
+          var missing = getMissingRequiredOptions();
+          if (missing.length > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            showMissingErrors(missing);
+          }
+        },
+        true
+      );
+
+      // Layer 2: Capture-phase form submit guard + Paid Add-On bundling
       form.addEventListener(
         "submit",
         async function (event) {
-          // 1. Validate required visible options
-          var valid = true;
-          optionSet.options.forEach(function (opt) {
-            if (!isOptionVisible(opt, selections) || !opt.required) return;
-            var raw = selections[opt.id];
-            var hasVal = Array.isArray(raw)
-              ? raw.length > 0
-              : typeof raw === "string" && raw.trim().length > 0;
-            if (!hasVal) {
-              errorNodes[opt.id].textContent = "Please select " + opt.label + ".";
-              valid = false;
-            }
-          });
-
-          if (!valid) {
+          var missing = getMissingRequiredOptions();
+          if (missing.length > 0) {
             event.preventDefault();
             event.stopPropagation();
+            event.stopImmediatePropagation();
+            showMissingErrors(missing);
             return;
           }
 
           var state = collectActiveState();
 
-          // 2. If NO paid add-ons are selected, let the native Shopify form submit untouched!
+          // If NO paid add-ons are selected, let the native Shopify form submit untouched!
           if (state.addonVariants.length === 0) {
             syncVisibilityAndForm();
             return;
           }
 
-          // 3. Paid add-ons selected: bundle main product + UNLISTED add-on variants
-          //    in a single /cart/add.js call stamped with _variantiq_group so Shopify's
-          //    Cart Transform (linesMerge) merges them cleanly into 1 line item!
+          // Paid add-ons selected: stop theme's native AJAX handler so we don't double-add,
+          // and bundle main product + UNLISTED add-on variants in one /cart/add.js request
+          // so Shopify's Cart Transform (linesMerge) merges them cleanly into 1 line item!
           event.preventDefault();
           event.stopPropagation();
+          event.stopImmediatePropagation();
 
           var variantInput = form.querySelector('input[name="id"], select[name="id"]');
           var mainVariantId = variantInput ? variantInput.value : null;
@@ -593,7 +676,7 @@
             });
           });
 
-          var submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+          var submitBtn = form.querySelector('button[type="submit"], button[name="add"], input[type="submit"]');
           if (submitBtn) submitBtn.disabled = true;
 
           try {
@@ -616,6 +699,14 @@
         },
         true
       );
+
+      // Re-apply lock if theme scripts inject dynamic payment buttons asynchronously
+      setTimeout(function () {
+        syncCartButtonLock(getMissingRequiredOptions());
+      }, 800);
+      setTimeout(function () {
+        syncCartButtonLock(getMissingRequiredOptions());
+      }, 2000);
     }
   }
 

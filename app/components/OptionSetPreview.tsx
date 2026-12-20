@@ -32,13 +32,15 @@ export function OptionSetPreview({
 }: OptionSetPreviewProps) {
   const [selections, setSelections] = useState<Record<string, string | string[]>>({});
 
-  // Auto-select first choice for required buttons/swatches/dropdown so preview feels immediately alive
+  // Only auto-select non-required preview defaults; required options stay unselected
+  // so merchants can test how Add to Cart stays gated until required choices are picked.
   useEffect(() => {
     setSelections((prev) => {
       const next = { ...prev };
       let changed = false;
       for (const opt of options) {
         if (
+          !opt.required &&
           (opt.type === "buttons" || opt.type === "swatches" || opt.type === "dropdown") &&
           !next[opt.id] &&
           opt.choices.length > 0
@@ -50,6 +52,14 @@ export function OptionSetPreview({
       return changed ? next : prev;
     });
   }, [options]);
+
+  const missingRequired = options.filter((opt) => {
+    if (!opt.required || !isOptionVisible(opt, selections, true)) return false;
+    const raw = selections[opt.id];
+    return Array.isArray(raw)
+      ? raw.length === 0
+      : typeof raw !== "string" || raw.trim().length === 0;
+  });
 
   const isCustom = styleMode === "custom";
   const btnBg = isCustom && customStyles.buttonBg ? customStyles.buttonBg : "#ffffff";
@@ -392,12 +402,17 @@ export function OptionSetPreview({
           )}
 
           {/* Mock Add to Cart Button */}
+          {missingRequired.length > 0 && (
+            <div style={{ marginTop: "14px", fontSize: "12px", color: "#b45309", fontWeight: 500 }}>
+              Required before adding to cart: {missingRequired.map((o) => o.label || "Untitled").join(", ")}
+            </div>
+          )}
           <button
             type="button"
             disabled
             style={{
               width: "100%",
-              marginTop: "18px",
+              marginTop: missingRequired.length > 0 ? "8px" : "18px",
               padding: "11px 16px",
               borderRadius: `${radius}px`,
               border: "none",
@@ -405,11 +420,13 @@ export function OptionSetPreview({
               color: "#ffffff",
               fontSize: "14px",
               fontWeight: 600,
-              opacity: 0.9,
-              cursor: "default",
+              opacity: missingRequired.length > 0 ? 0.5 : 0.92,
+              cursor: missingRequired.length > 0 ? "not-allowed" : "default",
             }}
           >
-            Add to cart — ${displayTotal.toFixed(2)}
+            {missingRequired.length > 0
+              ? `Select required options to add — $${displayTotal.toFixed(2)}`
+              : `Add to cart — $${displayTotal.toFixed(2)}`}
           </button>
         </div>
 

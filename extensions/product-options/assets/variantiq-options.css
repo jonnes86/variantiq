@@ -198,7 +198,42 @@
 .viq-error-msg {
   color: #dc2626;
   font-size: 12.5px;
+  font-weight: 500;
   margin-top: 2px;
+}
+
+.viq-option.has-error .viq-label {
+  color: #dc2626;
+}
+
+.viq-option.has-error .viq-select,
+.viq-option.has-error .viq-input {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.25);
+}
+
+.viq-option.has-error .viq-buttons,
+.viq-option.has-error .viq-swatches,
+.viq-option.has-error .viq-checkboxes {
+  outline: 1.5px solid rgba(220, 38, 38, 0.45);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.viq-required-hint {
+  font-size: 12.5px;
+  color: #71717a;
+}
+
+.viq-atc-locked {
+  opacity: 0.6 !important;
+  cursor: not-allowed !important;
+}
+
+.viq-payment-locked {
+  opacity: 0.45 !important;
+  pointer-events: none !important;
+  user-select: none !important;
 }
 
 .viq-addon-summary {
