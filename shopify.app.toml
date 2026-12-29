@@ -2,7 +2,7 @@
 
 client_id = "e5c349a3bb6593cf3d485ca1e29148f4"
 name = "VariantIQ"
-application_url = "https://variantiq-dev.saasyllama.com"
+application_url = "https://variantiq.saasyllama.com"
 embedded = true
 
 [build]
@@ -10,6 +10,10 @@ automatically_update_urls_on_dev = true
 
 [webhooks]
 api_version = "2025-10"
+
+  [[webhooks.subscriptions]]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "/webhooks"
 
   [[webhooks.subscriptions]]
   topics = [ "app/scopes_update" ]
@@ -25,12 +29,12 @@ scopes = "read_products,write_products,write_cart_transforms,write_app_proxy"
 
 [auth]
 redirect_urls = [
-  "https://variantiq-dev.saasyllama.com/auth",
-  "https://variantiq-dev.saasyllama.com/auth/callback"
+  "https://variantiq.saasyllama.com/auth",
+  "https://variantiq.saasyllama.com/auth/callback"
 ]
 
 [app_proxy]
-url = "https://variantiq-dev.saasyllama.com/proxy"
+url = "https://variantiq.saasyllama.com/proxy"
 subpath = "variantiq"
 prefix = "apps"
 
