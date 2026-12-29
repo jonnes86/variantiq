@@ -1,9 +1,7 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { redirect } from "@remix-run/node";
 import { Form, useLoaderData } from "@remix-run/react";
-
 import { login } from "../../shopify.server";
-
 import styles from "./styles.module.css";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -16,22 +14,23 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return { showForm: Boolean(login) };
 };
 
-export default function App() {
+export default function Index() {
   const { showForm } = useLoaderData<typeof loader>();
 
   return (
     <div className={styles.index}>
       <div className={styles.content}>
-        <h1 className={styles.heading}>A short heading about [your app]</h1>
+        <h1 className={styles.heading}>VariantIQ — Custom Product Options</h1>
         <p className={styles.text}>
-          A tagline about [your app] that describes your value proposition.
+          Add swatches, size buttons, personalization fields, conditional logic, and paid
+          add-ons to your Shopify store in minutes — auto-styled to match your theme.
         </p>
         {showForm && (
           <Form className={styles.form} method="post" action="/auth/login">
             <label className={styles.label}>
               <span>Shop domain</span>
               <input className={styles.input} type="text" name="shop" />
-              <span>e.g: my-shop-domain.myshopify.com</span>
+              <span>e.g. my-store.myshopify.com</span>
             </label>
             <button className={styles.button} type="submit">
               Log in
@@ -40,16 +39,16 @@ export default function App() {
         )}
         <ul className={styles.list}>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>2-Minute Setup</strong>. Start with Smart Presets and a live
+            interactive preview — zero coding or complicated rule canvases.
           </li>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>Auto-Matches Your Theme</strong>. Automatically detects and matches
+            your theme&apos;s native variant buttons with a 1-click App Embed.
           </li>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>Native Checkout Add-Ons</strong>. Charge +$ upcharges that bundle
+            cleanly in Cart &amp; Checkout with Shop Pay, Apple Pay, and discount codes.
           </li>
         </ul>
       </div>
